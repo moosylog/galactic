@@ -29,7 +29,7 @@ A Galaga-style typing shooter for keyboard enthusiasts. Letters fly in as words,
 
 ## Quick start
 1. Open the game. On your first visit a short **How to play** screen appears once.
-2. On the title screen pick a **division** (Beginner, Academy, Contender or Apex). Your current hardware and layout are shown in the line above it. Click that line to change them.
+2. (Optional) Open the game with a [startup switch](#startup-switch-launch-straight-into-your-keyboard) such as `?kb=voyager` to start on your keyboard. On the title screen pick a **division** (Beginner, Academy, Contender or Apex). Your current hardware and layout are shown in the line above it. Click that line to change them.
 3. Press **Enter** (or click PLAY). A coin drops and the game starts.
 4. Type the first letter of a word, then finish it in order. Keep your **health** above zero. Press **Esc** to pause.
 
@@ -247,6 +247,25 @@ All settings are in **Setup** on the start screen. **They cannot be changed mid-
 - A drawn **keyboard preview** shows the letters the game will use.
 - **Custom layout:** use **Upload MoErgo json** to load a layout exported from the MoErgo/ZMK layout editor. The hardware is detected from the file. A **layer picker** appears so you choose which layer to train (for example your alpha layer). Only letters on that layer are used for words. Your layout, all its layers and your chosen layer are remembered in your browser, so you do not need to upload the file again. **A custom layout belongs to the keyboard it was made for** (Glove80 and Go60 can each keep their own at the same time). When you change the hardware, the layout goes back to **QWERTY**. To use your saved layout again, switch back to its keyboard and pick *Custom JSON (Glove80)* under Logical Layout. You are warned if the layer does not have the number of keys the hardware expects. *View layout data* shows the raw key list.
 
+**Startup switch: launch straight into your keyboard**
+
+Add `?kb=<keyboard>` to the game's address and it opens with that keyboard already selected, so you can bookmark one link per board and skip the Hardware dropdown.
+
+| Keyboard | Launch link | `kb` value |
+|---|---|---|
+| MoErgo Go60 | [`?kb=go60`](https://moosylog.github.io/galactic/?kb=go60) | `go60` |
+| MoErgo Glove80 | [`?kb=glove80`](https://moosylog.github.io/galactic/?kb=glove80) | `glove80` |
+| Corne (42-key) | [`?kb=corne`](https://moosylog.github.io/galactic/?kb=corne) | `corne` |
+| ZSA Voyager | [`?kb=voyager`](https://moosylog.github.io/galactic/?kb=voyager) | `voyager` |
+| Keychron Orca Echo | [`?kb=orca`](https://moosylog.github.io/galactic/?kb=orca) | `orca` (or `orcaecho`, `echo`) |
+| Standard ANSI 60% | [`?kb=ansi60`](https://moosylog.github.io/galactic/?kb=ansi60) | `ansi60` (or `ansi`) |
+
+- **Case and punctuation do not matter:** `?kb=Orca-Echo` is the same as `?kb=orca`. `?keyboard=` and `?hw=` also work in place of `?kb=`.
+- **It wins over your saved keyboard.** Starting on a different keyboard behaves exactly like picking it in Setup: it starts on QWERTY, or on the custom layout you saved for that board if you chose *Custom JSON* there. If the switch names the keyboard you were already on, your saved layout choice is left alone.
+- **It is remembered.** Like any Setup choice, the keyboard is saved, so opening the plain address next time starts on the same board.
+- **An unknown value is ignored.** The game opens on your saved (or default) keyboard and the browser console lists the valid names.
+- **Running locally:** open `index.html?kb=voyager` in your browser the same way.
+
 **Display tab**
 - **Keyboard Size:** Small, Compact or Large (see above).
 - **Menu Animation:** the moving stars on the start screen.
@@ -346,13 +365,16 @@ Only letters on the chosen layer are used. Pick another layer, or check the laye
 **The end screen is too tall for my window.**
 It scrolls. Making the browser window taller, or zooming out, also helps.
 
+**Can I open the game straight on my keyboard?**
+Yes. Add `?kb=voyager` (or `glove80`, `go60`, `corne`, `orca`, `ansi60`) to the address. See *Startup switch* under Settings.
+
 **How do I start over?**
 Open **Setup, Data tab** and use **Reset settings** (keeps your records and layouts), **Clear word list cache**, or **Wipe everything** (deletes all saved data after a confirmation).
 
 ---
 
 ## Your data
-Records, typing statistics, your custom layout and the keyboard size are stored **in your browser** (localStorage). Nothing is sent anywhere. The only network request is the one-time download of the word list. Clearing your browser data removes everything. Wipe everything in Setup, Data removes all of it.
+Records, typing statistics, your custom layout, the keyboard size and your chosen keyboard (including one picked with the `?kb=` startup switch) are stored **in your browser** (localStorage). Nothing is sent anywhere. The only network request is the one-time download of the word list. Clearing your browser data removes everything. Wipe everything in Setup, Data removes all of it.
 
 ---
 
@@ -364,7 +386,7 @@ Records, typing statistics, your custom layout and the keyboard size are stored 
   - `js/music.js` (the combo-driven music and the start-screen tune)
   - `js/arcade.js` (the optional arcade mode: Y/N question and two shoot-out levels)
   - `js/perks.js` (the perk picks after each sector)
-  - `js/main.js` (game loop, input, interface, records)
+  - `js/main.js` (game loop, input, interface, records, the `?kb=` startup switch: `KB_ALIASES` and `applyStartupKeyboard()`)
 - **Tests:** `npm test` runs the smoke, practice and pacing tests.
 - **Balance tool:** `node tools/balance-sim.js` runs the real game code headlessly with scripted typists of different skill and prints survival, waves and score. Use it to tune difficulty before changing numbers.
 - **Publishing:** the game is a static site. Upload the files to the repository root and enable GitHub Pages on the `main` branch.
