@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Galactic Keystroke: Chiral Swarm</title>
     <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=1.6.3">
+    <link rel="stylesheet" href="css/styles.css?v=1.6.4">
 </head>
 <body>
 
@@ -99,6 +99,7 @@
                                 <option value="glove80">MoErgo Glove80</option>
                                 <option value="corne">Corne (42-Key)</option>
                                 <option value="voyager">ZSA Voyager</option>
+                                <option value="orca_echo">Keychron Orca Echo</option>
                                 <option value="ansi60">Standard ANSI 60%</option>
                             </select>
                         </div>
@@ -112,16 +113,24 @@
                             </select>
                         </div>
                     </div>
-                    <canvas id="kb-preview" width="560" height="200" aria-label="Keyboard preview"></canvas>
+                    <p class="data-note" style="margin:10px 0 0;text-align:center">Drag a key onto another key to swap them (or tap one key, then another). Changes are saved automatically.</p>
+                    <canvas id="kb-preview" width="560" height="240" aria-label="Keyboard preview: drag keys to swap them"></canvas>
                     <div class="upload-row">
                         <label for="jsonUpload" class="upload-btn" id="lblUpload">&#128193; Upload MoErgo json</label>
                         <select id="layerSelect" style="display:none" title="Layer to train" onchange="onLayerChange(this.value)"></select>
                         <input type="file" id="jsonUpload" accept=".json" style="display: none;" onchange="handleJsonUpload(event)">
                     </div>
-                    <div class="advanced-toggle" onclick="toggleAdvanced()">[ VIEW LAYOUT DATA ]</div>
+                    <div class="advanced-toggle" onclick="toggleAdvanced()">[ EDIT KEY ORDER ]</div>
                     <div id="advanced-panel">
-                        <textarea id="customLayoutStr" readonly style="height: 60px; color: #00f3ff; font-size: 0.9rem; border-color: #333; margin-top:10px; background: rgba(0,243,255,0.05);"></textarea>
+                        <p class="data-note" style="margin:10px 0 0">One value per key, separated by commas, in the same order as the keyboard preview (left half then right half). Use NONE for an empty key.</p>
+                        <textarea id="customLayoutStr" spellcheck="false" oninput="onLayoutEditInput()" style="height: 90px; color: #00f3ff; font-size: 0.9rem; border-color: #333; margin-top:10px; background: rgba(0,243,255,0.05);"></textarea>
+                        <div class="data-actions" style="margin-top:10px">
+                            <button class="tab" onclick="applyLayoutEdit()">APPLY &amp; SAVE</button>
+                            <button class="tab" onclick="revertLayoutEdit()">UNDO CHANGES</button>
+                            <span id="layoutEditMsg" class="data-note" style="margin:0;align-self:center"></span>
+                        </div>
                     </div>
+                </div>
                 </div>
                 <div class="tabpanel" id="tab-display" style="display:none">
                     <div class="settings-grid">
@@ -207,14 +216,14 @@
 </div>
 
 <div id="buildTag" style="position:fixed;right:8px;bottom:4px;font:11px monospace;color:#9fb3c8;opacity:0.5;z-index:5;pointer-events:none"></div>
-<script>window.GK_BUILD = '1.6.3';</script>
-<script src="js/config.js?v=1.6.3"></script>
-<script src="js/entities.js?v=1.6.3"></script>
-<script src="js/arcade.js?v=1.6.3"></script>
-<script src="js/coach.js?v=1.6.3"></script>
-<script src="js/perks.js?v=1.6.3"></script>
-<script src="js/music.js?v=1.6.3"></script>
-<script src="js/main.js?v=1.6.3"></script>
+<script>window.GK_BUILD = '1.6.4';</script>
+<script src="js/config.js?v=1.6.4"></script>
+<script src="js/entities.js?v=1.6.4"></script>
+<script src="js/arcade.js?v=1.6.4"></script>
+<script src="js/coach.js?v=1.6.4"></script>
+<script src="js/perks.js?v=1.6.4"></script>
+<script src="js/music.js?v=1.6.4"></script>
+<script src="js/main.js?v=1.6.4"></script>
 <div id="game-controls" style="position:fixed;bottom:6px;left:8px;z-index:20;display:none;gap:8px">
         <button class="ctl" id="btn-pause" onclick="pauseGame()">PAUSE (ESC)</button>
         <button class="ctl" id="btn-exit" onclick="exitToMenu()">EXIT</button>

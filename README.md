@@ -242,7 +242,7 @@ On every level on **Apex** words get one letter longer every 8 waves (up to two 
 All settings are in **Setup** on the start screen. **They cannot be changed mid-run.** Your division is chosen on the title screen.
 
 **Keyboard tab**
-- **Hardware:** MoErgo Go60, MoErgo Glove80, Corne (42-key), ZSA Voyager, Standard ANSI 60%.
+- **Hardware:** MoErgo Go60, MoErgo Glove80, Corne (42-key), ZSA Voyager, Keychron Orca Echo (49-key), Standard ANSI 60%.
 - **Logical Layout:** QWERTY, Colemak-DH or Dvorak.
 - A drawn **keyboard preview** shows the letters the game will use.
 - **Custom layout:** use **Upload MoErgo json** to load a layout exported from the MoErgo/ZMK layout editor. The hardware is detected from the file. A **layer picker** appears so you choose which layer to train (for example your alpha layer). Only letters on that layer are used for words. Your layout, all its layers and your chosen layer are remembered in your browser, so you do not need to upload the file again. **A custom layout belongs to the keyboard it was made for** (Glove80 and Go60 can each keep their own at the same time). When you change the hardware, the layout goes back to **QWERTY**. To use your saved layout again, switch back to its keyboard and pick *Custom JSON (Glove80)* under Logical Layout. You are warned if the layer does not have the number of keys the hardware expects. *View layout data* shows the raw key list.
