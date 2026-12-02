@@ -1622,8 +1622,39 @@ function onLayoutChange() {
     refreshUploadLabel(); updateLayoutString(); saveGameData();
 }
 
+// ---- startup switch ----
+// ?kb=voyager (also ?keyboard= or ?hw=) opens the game on that keyboard. Case and punctuation are ignored, so ?kb=Orca-Echo works.
+// It wins over the saved keyboard and is saved like any Setup choice. An unknown value is ignored and logged.
+const KB_ALIASES = {
+    go60: ['go60', 'go'],
+    glove80: ['glove80', 'glove'],
+    corne: ['corne', 'crkbd', 'corne42', 'corne42key'],
+    voyager: ['voyager', 'zsavoyager', 'zsa'],
+    orca_echo: ['orcaecho', 'orca', 'echo', 'keychronorcaecho'],
+    ansi60: ['ansi60', 'ansi', '60', '60percent']
+};
+function startupKeyboard() {
+    try {
+        const search = (typeof window !== 'undefined' && window.location && window.location.search) || '';
+        const q = new URLSearchParams(search), raw = q.get('kb') || q.get('keyboard') || q.get('hw');
+        if (!raw) return null;
+        const norm = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const hw = Object.keys(KB_ALIASES).find(id => KB_ALIASES[id].includes(norm));
+        if (hw && DATA.GEO[hw]) return hw;
+        console.warn('Galactic Keystroke: unknown keyboard "' + raw + '" in startup switch. Valid: ' + Object.keys(KB_ALIASES).join(', '));
+    } catch (e) { /* no URL access (sandboxed embed): ignore the switch */ }
+    return null;
+}
+function applyStartupKeyboard() {
+    const hw = startupKeyboard();
+    if (!hw || hw === UI.hwSelect.value) return;   // already on that keyboard: keep the saved layout choice
+    UI.hwSelect.value = hw;
+    onHardwareChange();                            // same path as picking it in Setup (custom layout for it, QWERTY otherwise, then saves)
+}
+
 // Restore saved layout, records and typing statistics when the page opens.
 loadGameData();
+applyStartupKeyboard();
 initMenu();
 
 // a small build label in the corner, so it is easy to see which version is really running (a cached old copy shows an older number)
