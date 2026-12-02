@@ -152,6 +152,27 @@ function toggleAdvanced() {
     panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
 }
 
+// ---- manual edit of the key order (Setup > Keyboard > EDIT KEY ORDER) ----
+function layoutEditMsg(t, bad) { const m = byId('layoutEditMsg'); if (m) { m.textContent = t; m.style.color = bad ? '#ff5577' : '#00f3ff'; } }
+function onLayoutEditInput() {
+    drawKbPreview();   // live preview while typing
+    const n = DATA.GEO[UI.hwSelect.value].length, got = UI.customLayoutStr.value.split(',').length;
+    layoutEditMsg(got === n ? '' : got + ' of ' + n + ' keys', got > n);
+}
+function applyLayoutEdit() {
+    const hw = UI.hwSelect.value, n = DATA.GEO[hw].length;
+    const arr = UI.customLayoutStr.value.split(',').map(s => s.trim().toUpperCase() || 'NONE');
+    if (arr.length !== n) { layoutEditMsg('Needs exactly ' + n + ' keys for this keyboard, you have ' + arr.length + '.', true); return; }
+    const had = validCustom(hw, STATE.customByHw[hw]) && STATE.customByHw[hw].arrays[STATE.customByHw[hw].layerIdx];
+    if (had) { const c = STATE.customByHw[hw]; c.arrays[c.layerIdx] = arr.slice(); }
+    else STATE.customByHw[hw] = { names: [], arrays: [arr.slice()], layerIdx: 0 };
+    applyCustomForHw(hw);
+    syncCustomOption(); UI.layoutSelect.value = 'custom'; refreshUploadLabel(); showLayerSelect();
+    updateLayoutString(); saveGameData();
+    layoutEditMsg('Saved.', false); setTimeout(() => layoutEditMsg('', false), 2500);
+}
+function revertLayoutEdit() { updateLayoutString(); layoutEditMsg('', false); }
+
 function createPopText(text, x, y, color = '#ffea00') { popTexts.push({text, x, y, life: 1.0, color}); }
 function createExplosion(x, y, color) { const n = Access.reduceMotion ? 8 : 25; for(let i=0; i<n; i++) particles.push(new Particle(x, y, color)); }
 function shakeBody(ms) { if (Access.reduceMotion) return; document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), ms); }
@@ -299,7 +320,8 @@ function importLayout(data) {
             let kbStr = (data.keyboard || data.name || "").toLowerCase();
             if(kbStr.includes('glove80')) detectedHw = 'glove80'; 
             else if(kbStr.includes('corne')) detectedHw = 'corne'; 
-            else if(kbStr.includes('voyager')) detectedHw = 'voyager'; 
+            else if(kbStr.includes('voyager')) detectedHw = 'voyager';
+            else if(kbStr.includes('orca')) detectedHw = 'orca_echo'; 
             else if(kbStr.includes('ansi')) detectedHw = 'ansi60';
             UI.hwSelect.value = detectedHw;
             
@@ -372,7 +394,7 @@ function updateLayoutString() {
 }
 
 function buildHUD() {
-    STATE.activeKeys = {};
+    STATE.activeKeys = {}; STATE.inertKeys = [];
     const hw = UI.hwSelect.value; const layoutType = UI.layoutSelect.value; const geo = DATA.GEO[hw];
     let template = (layoutType === 'custom' && customLayoutArray) ? customLayoutArray : DATA.TEMPLATES[hw].split(',').map(s=>s.trim().toUpperCase());
     const layoutMap = DATA.LAYOUTS[layoutType] || {};
@@ -388,24 +410,32 @@ function buildHUD() {
         let rawChar = template[i] || 'NONE'; if (rawChar === 'SPACE') rawChar = 'SPC';
         let mappedChar = layoutMap[rawChar] !== undefined ? layoutMap[rawChar] : rawChar;
         let finalChar = DATA.SYMBOL_MAP[mappedChar] || mappedChar;
-        if (DATA.IGN_KEYS.includes(finalChar) || finalChar === 'NONE') return;
-        finalChar = finalChar.toLowerCase();
-        
         let px = offsetX + (k.x * u) + (u/2); let py = offsetY + (k.y * u) + (u/2);
+        if (DATA.IGN_KEYS.includes(finalChar) || finalChar === 'NONE') {   // no letter on this key: still draw it, faint, so the keyboard looks complete
+            STATE.inertKeys.push({ x: px, y: py, w: Math.max((k.w||1)*u, u*0.8), h: Math.max((k.h||1)*u, u*0.8), label: INERT_LABELS[finalChar] || '', rot: k.r || 0 });
+            return;
+        }
+        finalChar = finalChar.toLowerCase();
 
         if(/^[a-z0-9\s;,.\/'\[\]\-=\\`]$/i.test(finalChar)) {
-            STATE.activeKeys[finalChar] = { x: px, y: py, w: Math.max((k.w||1)*u, u*0.8), h: Math.max((k.h||1)*u, u*0.8), char: finalChar, gy: k.y, color: (k.x < maxX/2) ? 'var(--neon-blue)' : 'var(--neon-pink)', isDual: !!STATE.dualChars[finalChar], isAbducted: false, left: k.x < maxX/2 };
+            const dup = STATE.activeKeys[finalChar];   // the same character twice (two spaces, two B): the later key wins, the other stays on screen as a blank key
+            if (dup) STATE.inertKeys.push({ x: dup.x, y: dup.y, w: dup.w, h: dup.h, label: finalChar === ' ' ? 'SPC' : '', rot: 0 });
+            STATE.activeKeys[finalChar] = { x: px, y: py, w: Math.max((k.w||1)*u, u*0.8), h: Math.max((k.h||1)*u, u*0.8), char: finalChar, gy: k.y, rot: k.r || 0, color: (k.x < maxX/2) ? 'var(--neon-blue)' : 'var(--neon-pink)', isDual: !!STATE.dualChars[finalChar], isAbducted: false, left: k.hand ? k.hand === 'L' : k.x < maxX/2 };
             if(!STATE.bioTracker[finalChar]) STATE.bioTracker[finalChar] = { presses: 0, misses: 0, latencies: [] };
             tagKey(STATE.activeKeys[finalChar], hw, i, k, maxX);
+        } else {   // anything else (macro keys, multi-character bindings): a blank key
+            const mac = /^macro(\d+)$/i.exec(finalChar);
+            STATE.inertKeys.push({ x: px, y: py, w: Math.max((k.w||1)*u, u*0.8), h: Math.max((k.h||1)*u, u*0.8), label: mac ? 'M' + mac[1] : '', rot: k.r || 0 });
         }
     });
+    (DATA.PADS[hw] || []).forEach(p => STATE.inertKeys.push({ x: offsetX + p.cx * u, y: offsetY + p.cy * u, w: p.d * u, h: p.d * u, label: '', rot: 0, round: true }));   // built-in touchpads (Go60)
 }
 
 // A key the boss has stolen stays on the keyboard as a gray, locked ghost: you still need to see where it is to practice it.
 // While the practice words are running it gets an amber pulse (those are the keys to type), and it still shows the white "next key" glow.
 function drawGhostKey(ctx, k, char, time, isGuide, practice) {
     const sf = STATE.sf, x = k.x - k.w / 2 + 2, y = k.y - k.h / 2 + 2, w = k.w - 4, h = k.h - 4, pulse = 0.5 + 0.5 * Math.sin(time / 260);
-    ctx.save(); ctx.shadowBlur = 0;
+    ctx.save(); ctx.shadowBlur = 0; if (k.rot) { ctx.translate(k.x, k.y); ctx.rotate(k.rot * Math.PI / 180); ctx.translate(-k.x, -k.y); }
     ctx.fillStyle = 'rgba(86,96,110,0.30)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 6 * sf); ctx.fill();
     ctx.setLineDash([6 * sf, 5 * sf]); ctx.lineWidth = 2 * sf; ctx.strokeStyle = practice ? 'rgba(255,176,0,' + (0.55 + 0.45 * pulse) + ')' : 'rgba(150,160,175,0.85)'; ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#c3ccd8'; ctx.font = `bold ${Math.max(14, k.h * 0.5)}px 'Share Tech Mono'`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(char.toUpperCase(), k.x, k.y + 3 * sf);   // the letter stays easy to read
@@ -415,6 +445,21 @@ function drawGhostKey(ctx, k, char, time, isGuide, practice) {
         ctx.strokeStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 22 * sf * (0.6 + 0.4 * Math.sin(time / 180)); ctx.lineWidth = 3 * sf;
         ctx.beginPath(); ctx.roundRect(k.x - k.w / 2 + 1, k.y - k.h / 2 + 1, k.w - 2, k.h - 2, 6 * sf); ctx.stroke();
     }
+    ctx.restore();
+}
+
+// Keys that carry no letter (Shift, Ctrl, Esc, layer keys, empty positions). They are never typed in the game, but they stay visible as dim blank keys.
+const INERT_LABELS = { ESC: 'ESC', TAB: 'TAB', LSHFT: 'SHF', RSHFT: 'SHF', LCTRL: 'CTL', RCTRL: 'CTL', LALT: 'ALT', RALT: 'ALT', LGUI: 'GUI', RGUI: 'GUI', CAPS: 'CAPS', RET: 'ENT', ENTER: 'ENT', BSPC: 'BSP', BACKSPACE: 'BSP', DEL: 'DEL', DELETE: 'DEL', MO1: 'FN1', MO2: 'FN2', MAGIC: 'MAG', LOWER: 'LOW', RAISE: 'RSE' };
+function drawInertKeys() {
+    const sf = STATE.sf; if (!STATE.inertKeys || arcadeOn()) return;
+    ctx.save(); ctx.shadowBlur = 0; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    STATE.inertKeys.forEach(k => {
+        ctx.save(); ctx.translate(k.x, k.y); if (k.rot) ctx.rotate(k.rot * Math.PI / 180);
+        ctx.fillStyle = 'rgba(70, 86, 104, 0.28)'; ctx.strokeStyle = 'rgba(160, 178, 198, 0.55)'; ctx.lineWidth = 1.5 * sf;
+        ctx.beginPath(); ctx.roundRect(-k.w / 2 + 2, -k.h / 2 + 2, k.w - 4, k.h - 4, k.round ? k.w / 2 : 6 * sf); ctx.fill(); ctx.stroke();
+        if (k.label) { ctx.fillStyle = 'rgba(190, 205, 222, 0.6)'; ctx.font = `bold ${Math.max(9, Math.min(k.h * 0.28, k.w * 0.3))}px 'Share Tech Mono'`; ctx.fillText(k.label, 0, 1 * sf); }
+        ctx.restore();
+    });
     ctx.restore();
 }
 
@@ -450,11 +495,12 @@ function drawShipHUD(time) {
     }
     if (STATE.waveModId) { ctx.fillStyle = WAVE_MODS[STATE.waveModId].color; ctx.fillText('NOW: ' + WAVE_MODS[STATE.waveModId].name, canvas.width - 12 * STATE.sf, splitLine - 48 * STATE.sf); }
     ctx.restore();
+    drawInertKeys();
     for (let char in STATE.activeKeys) {
         let k = STATE.activeKeys[char];
         if (arcadeOn()) continue;
         if (k.isAbducted) { drawGhostKey(ctx, k, char, time, guide.has(char), STATE.hostages.active); continue; }   // a stolen key stays on the keyboard, gray and locked
-        const locked = !keyOpen(char); if (locked) { ctx.save(); ctx.globalAlpha = 0.22; }   // Beginner: keys that are not open yet
+        const locked = !keyOpen(char); if (locked) { ctx.save(); ctx.globalAlpha = 0.55; }   // Beginner: keys that are not open yet (dimmed, but still easy to see)
 
         let isBeingTargeted = false;
         for(let i=0; i<enemies.length; i++) { if(!enemies[i].isBoss && enemies[i].char === char && enemies[i].state === 'dive') { isBeingTargeted = true; break; } }
@@ -469,25 +515,28 @@ function drawShipHUD(time) {
             ctx.strokeStyle = 'var(--neon-pink)'; ctx.shadowBlur = 30 * STATE.sf; ctx.shadowColor = 'var(--neon-pink)';
             keyGrad.addColorStop(0, 'rgba(255, 0, 85, 0.5)'); keyGrad.addColorStop(1, 'rgba(255, 0, 85, 0.1)');
         } else {
-            keyGrad.addColorStop(0, 'rgba(30, 40, 50, 0.85)'); keyGrad.addColorStop(1, 'rgba(5, 10, 15, 0.95)');
+            if (locked) { keyGrad.addColorStop(0, 'rgba(70, 86, 104, 0.9)'); keyGrad.addColorStop(1, 'rgba(34, 44, 56, 0.95)'); }   // a lighter body, so a closed key does not vanish into the dark panel
+            else { keyGrad.addColorStop(0, 'rgba(30, 40, 50, 0.85)'); keyGrad.addColorStop(1, 'rgba(5, 10, 15, 0.95)'); }
         }
         ctx.fillStyle = keyGrad;
 
+        ctx.save(); if (k.rot) { ctx.translate(k.x, k.y); ctx.rotate(k.rot * Math.PI / 180); ctx.translate(-k.x, -k.y); }   // tilted thumb keys
         ctx.beginPath(); ctx.roundRect(k.x - k.w/2 + 2, k.y - k.h/2 + 2, k.w - 4, k.h - 4, 6 * STATE.sf); ctx.fill(); ctx.stroke();
         
         ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1 * STATE.sf; ctx.beginPath();
         ctx.moveTo(k.x - k.w/2 + 6, k.y - k.h/2 + 4); ctx.lineTo(k.x + k.w/2 - 6, k.y - k.h/2 + 4); ctx.stroke();
+        ctx.restore();
 
         ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; let fontSize = Math.max(14, k.h * 0.5); ctx.font = `bold ${fontSize}px 'Share Tech Mono'`; ctx.fillText(char.toUpperCase(), k.x, k.y + (2 * STATE.sf));
         if (guide.has(char)) {
             const pulse = 0.6 + 0.4 * Math.sin(time / 180);
-            ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 22 * STATE.sf * pulse; ctx.lineWidth = 3 * STATE.sf;
+            ctx.save(); if (k.rot) { ctx.translate(k.x, k.y); ctx.rotate(k.rot * Math.PI / 180); ctx.translate(-k.x, -k.y); } ctx.strokeStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 22 * STATE.sf * pulse; ctx.lineWidth = 3 * STATE.sf;
             ctx.beginPath(); ctx.roundRect(k.x - k.w/2 + 1, k.y - k.h/2 + 1, k.w - 2, k.h - 2, 6 * STATE.sf); ctx.stroke(); ctx.restore();
         } else if (STATE.focusKeys && STATE.focusKeys.has(char)) {
             ctx.fillStyle = '#ffea00'; ctx.beginPath(); ctx.arc(k.x + k.w/2 - 7 * STATE.sf, k.y - k.h/2 + 7 * STATE.sf, 3.5 * STATE.sf, 0, 6.283); ctx.fill();
         }
         if (STATE.newKeys && STATE.newKeys[char] > performance.now() && !guide.has(char)) {   // just unlocked: pulse green
-            ctx.save(); ctx.strokeStyle = '#00ff66'; ctx.shadowColor = '#00ff66'; ctx.shadowBlur = 16 * STATE.sf; ctx.lineWidth = 2.5 * STATE.sf; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time / 200);
+            ctx.save(); if (k.rot) { ctx.translate(k.x, k.y); ctx.rotate(k.rot * Math.PI / 180); ctx.translate(-k.x, -k.y); } ctx.strokeStyle = '#00ff66'; ctx.shadowColor = '#00ff66'; ctx.shadowBlur = 16 * STATE.sf; ctx.lineWidth = 2.5 * STATE.sf; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time / 200);
             ctx.beginPath(); ctx.roundRect(k.x - k.w/2 + 1, k.y - k.h/2 + 1, k.w - 2, k.h - 2, 6 * STATE.sf); ctx.stroke(); ctx.restore();
         }
         if (locked) ctx.restore();
@@ -636,8 +685,9 @@ function drawHeatmap() {
 
             hCtx.fillStyle = getHeatmapColor(score);
             hCtx.strokeStyle = 'rgba(255,255,255,0.2)'; hCtx.lineWidth = 1;
+            hCtx.save(); if (k.r) { hCtx.translate(px, py); hCtx.rotate(k.r * Math.PI / 180); hCtx.translate(-px, -py); }
             hCtx.beginPath(); hCtx.roundRect(px - kw/2 + 1, py - kh/2 + 1, kw - 2, kh - 2, 4); 
-            hCtx.fill(); hCtx.stroke();
+            hCtx.fill(); hCtx.stroke(); hCtx.restore();
             
             hCtx.fillStyle = '#fff'; hCtx.font = `bold ${Math.max(10, kh * 0.4)}px 'Share Tech Mono'`; 
             hCtx.fillText(finalChar.toUpperCase(), px, py + 1);
@@ -1271,7 +1321,7 @@ function setKbSize(v) { if (!HUD_FRACS[v]) return; STATE.kbSize = v; try { local
 
 // ================= start screen: title, hall of fame, setup, how to play =================
 const DIV_NAMES = { beginner: 'BEGINNER', academy: 'ACADEMY', contender: 'CONTENDER', apex: 'APEX' };
-const HW_NAMES = { go60: 'Go60', glove80: 'Glove80', corne: 'Corne', voyager: 'Voyager', ansi60: 'ANSI 60%' };
+const HW_NAMES = { go60: 'Go60', glove80: 'Glove80', corne: 'Corne', voyager: 'Voyager', ansi60: 'ANSI 60%', orca_echo: 'Orca Echo' };
 const LAYOUT_NAMES = { qwerty: 'QWERTY', colemak_dh: 'Colemak-DH', dvorak: 'Dvorak', custom: 'Custom layout' };
 // The first letter still standing of every word. A word whose first letters already fell can still be started from there.
 function wordHeads() {
@@ -1321,23 +1371,86 @@ function renderProgress() {
     const focus = Array.from(new Set(weakBigrams().slice(0, 4).join('').split(''))).map(c => c.toUpperCase()).join(' ');
     el.innerHTML = `<div class="progress-card"><div class="pc-title">YOUR PROGRESS</div><div class="pc-rank">${mi.rank}</div><div class="pc-sub">${mi.pts} POINTS${next ? ' &middot; ' + (next[0] - mi.pts) + ' TO ' + next[1] : ' &middot; TOP RANK'}</div><div class="pc-row"><span>GOLD PAIRS</span><b>${t[3]}</b></div><div class="pc-row"><span>SILVER PAIRS</span><b>${t[2]}</b></div><div class="pc-row"><span>BRONZE PAIRS</span><b>${t[1]}</b></div><div class="pc-row"><span>FOCUS KEYS</span><b>${focus || '-'}</b></div></div>`;
 }
-function drawKbPreview() {
-    const cv = byId('kb-preview'); if (!cv || !cv.getContext || !UI.customLayoutStr) return;
-    const geo = DATA.GEO[UI.hwSelect.value]; if (!geo) return;
-    const keys = String(UI.customLayoutStr.value || '').split(',').map(s => s.trim().toLowerCase());
-    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+// ---- keyboard preview: shows every key's value; drag a key onto another to swap them ----
+const kbDrag = { from: -1, over: -1, x: 0, y: 0, sx: 0, sy: 0, moved: false, sel: -1 };
+function kbGeom(cv) {
+    const geo = DATA.GEO[UI.hwSelect.value]; if (!geo) return null;
     let maxX = 0, maxY = 0; geo.forEach(k => { maxX = Math.max(maxX, k.x); maxY = Math.max(maxY, k.y); });
     const u = Math.min((cv.width - 24) / (maxX + 1.2), (cv.height - 24) / (maxY + 1.2));
-    const ox = (cv.width - maxX * u) / 2, oy = (cv.height - maxY * u) / 2;
-    geo.forEach((k, i) => {
-        const ch = keys[i], letter = !!ch && ch.length === 1 && /[a-z;,.\/']/.test(ch), s = u * 0.88;
-        g.save(); g.translate(ox + k.x * u, oy + k.y * u); g.rotate((k.r || 0) * Math.PI / 180);
-        g.fillStyle = letter ? 'rgba(0,243,255,0.16)' : 'rgba(255,255,255,0.05)'; g.strokeStyle = letter ? '#00f3ff' : 'rgba(255,255,255,0.15)'; g.lineWidth = 1;
-        g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, 4); g.fill(); g.stroke();
-        if (letter) { g.fillStyle = '#fff'; g.font = Math.floor(s * 0.5) + "px 'Share Tech Mono'"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch.toUpperCase(), 0, 0); }
+    return { geo, u, s: u * 0.88, ox: (cv.width - maxX * u) / 2, oy: (cv.height - maxY * u) / 2 };
+}
+function kbLabel(v) {
+    v = String(v || '').trim().toUpperCase(); if (!v || v === 'NONE') return '';
+    return v.length > 4 ? v.slice(0, 4) : v;
+}
+function drawKbPreview() {
+    const cv = byId('kb-preview'); if (!cv || !cv.getContext || !UI.customLayoutStr) return;
+    const m = kbGeom(cv); if (!m) return;
+    const keys = String(UI.customLayoutStr.value || '').split(',').map(s => s.trim());
+    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+    const label = (txt, size) => { if (!txt) return; g.fillStyle = '#fff'; g.font = Math.floor(size) + "px 'Share Tech Mono'"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 0, 0); };
+    m.geo.forEach((k, i) => {
+        const ch = keys[i] ? keys[i].toLowerCase() : '', letter = ch.length === 1 && /[a-z;,.\/']/.test(ch), txt = kbLabel(keys[i]), s = m.s;
+        const lifted = kbDrag.moved && kbDrag.from === i, target = kbDrag.moved && kbDrag.over === i && kbDrag.over !== kbDrag.from, picked = kbDrag.sel === i;
+        g.save(); g.translate(m.ox + k.x * m.u, m.oy + k.y * m.u); g.rotate((k.r || 0) * Math.PI / 180);
+        g.globalAlpha = lifted ? 0.3 : 1;
+        g.fillStyle = target ? 'rgba(255,0,85,0.3)' : letter ? 'rgba(0,243,255,0.16)' : 'rgba(255,255,255,0.05)';
+        g.strokeStyle = (target || picked) ? '#ff0055' : letter ? '#00f3ff' : 'rgba(255,255,255,0.25)'; g.lineWidth = (target || picked) ? 2 : 1;
+        g.beginPath(); g.roundRect(-s * (k.w || 1) / 2, -s * (k.h || 1) / 2, s * (k.w || 1), s * (k.h || 1), 4); g.fill(); g.stroke();
+        label(txt, s * (txt.length > 1 ? 0.3 : 0.5));
         g.restore();
     });
+    if (kbDrag.moved && kbDrag.from >= 0) {   // the key being carried follows the pointer
+        g.save(); g.translate(kbDrag.x, kbDrag.y);
+        g.fillStyle = 'rgba(0,243,255,0.35)'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+        g.beginPath(); g.roundRect(-m.s / 2, -m.s / 2, m.s, m.s, 4); g.fill(); g.stroke();
+        const t = kbLabel(keys[kbDrag.from]); label(t, m.s * (t.length > 1 ? 0.3 : 0.5)); g.restore();
+    }
 }
+function kbPointer(ev) {
+    const cv = ev.currentTarget, r = cv.getBoundingClientRect();
+    return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height };
+}
+function kbHit(cv, p) {
+    const m = kbGeom(cv); if (!m) return -1;
+    let best = -1, bd = Infinity;
+    m.geo.forEach((k, i) => { const d = Math.hypot(m.ox + k.x * m.u - p.x, m.oy + k.y * m.u - p.y); if (d < bd) { bd = d; best = i; } });
+    return bd <= m.s * 0.6 ? best : -1;
+}
+function kbSwap(a, b) {
+    if (a < 0 || b < 0 || a === b) return;
+    const arr = UI.customLayoutStr.value.split(',').map(s => s.trim()), n = DATA.GEO[UI.hwSelect.value].length;
+    if (arr.length !== n) { layoutEditMsg('Fix the key count in the edit box first (' + arr.length + ' of ' + n + ').', true); return; }
+    const t = arr[a]; arr[a] = arr[b]; arr[b] = t;
+    UI.customLayoutStr.value = arr.join(', ');
+    applyLayoutEdit();   // validates, switches to the custom layout and saves
+}
+(function initKbDrag() {
+    const cv = byId('kb-preview'); if (!cv) return;
+    cv.style.touchAction = 'none'; cv.style.cursor = 'grab';
+    cv.addEventListener('pointerdown', ev => {
+        const p = kbPointer(ev), i = kbHit(cv, p); if (i < 0) { kbDrag.sel = -1; drawKbPreview(); return; }
+        if (kbDrag.sel >= 0 && kbDrag.sel !== i) { const a = kbDrag.sel; kbDrag.sel = -1; kbSwap(a, i); return; }   // tap one key, then another
+        Object.assign(kbDrag, { from: i, over: i, x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false });
+        try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    cv.addEventListener('pointermove', ev => {
+        if (kbDrag.from < 0) return;
+        const p = kbPointer(ev); kbDrag.x = p.x; kbDrag.y = p.y;
+        if (!kbDrag.moved && Math.hypot(p.x - kbDrag.sx, p.y - kbDrag.sy) > 6) kbDrag.moved = true;   // small jitter still counts as a tap
+        if (!kbDrag.moved) return;
+        kbDrag.over = kbHit(cv, p); cv.style.cursor = 'grabbing'; drawKbPreview();
+    });
+    const end = ev => {
+        if (kbDrag.from < 0) return;
+        const from = kbDrag.from, over = kbDrag.over, moved = kbDrag.moved;
+        Object.assign(kbDrag, { from: -1, over: -1, moved: false }); cv.style.cursor = 'grab';
+        if (ev.type === 'pointerup' && moved && over >= 0 && over !== from) { kbDrag.sel = -1; kbSwap(from, over); }
+        else if (ev.type === 'pointerup' && (!moved || over === from)) kbDrag.sel = (kbDrag.sel === from ? -1 : from);   // plain tap selects
+        drawKbPreview();
+    };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+})();
 const _updateLayoutString = updateLayoutString;
 updateLayoutString = function () { _updateLayoutString.apply(this, arguments); drawKbPreview(); refreshChip(); };
 // coin: flavour only. Pressing Enter (or PLAY) drops a coin and starts the game 0.4 s later.
