@@ -218,6 +218,12 @@ function fireEMP() {
 let actx;
 function initAudio() { if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); } if (actx.state === 'suspended') actx.resume(); }
 
+// A word has started to dive. The wobble alone is easy to miss when you look at the keyboard, so flash its keys and play a short alarm.
+function onDiveStart(wordId) {
+    const until = performance.now() + 900; STATE.diveFlash = STATE.diveFlash || {};
+    enemies.forEach(e => { if (!e.isBoss && e.wordId === wordId && e.char) STATE.diveFlash[e.char] = until; });
+    AudioFX.dive();
+}
 const AudioFX = {
     laser: (xRatio) => {
         if(!actx) return; let osc = actx.createOscillator(), gain = actx.createGain(); osc.type = 'square';
@@ -236,6 +242,13 @@ const AudioFX = {
         osc.frequency.setValueAtTime(60, actx.currentTime); gain.gain.setValueAtTime(0.2, actx.currentTime);
         gain.gain.linearRampToValueAtTime(0.01, actx.currentTime + 0.15); osc.connect(gain); gain.connect(actx.destination);
         osc.start(); osc.stop(actx.currentTime + 0.15);
+    },
+    dive: () => {   // a word has started to dive: short falling two-tone warning (rate-limited, so a wave of leftovers gives one alarm)
+        if(!actx) return; const t = actx.currentTime; if (AudioFX._diveT && t - AudioFX._diveT < 0.3) return; AudioFX._diveT = t;
+        [0, 0.09].forEach((d, i) => { let osc = actx.createOscillator(), gain = actx.createGain(); osc.type = 'triangle';
+            osc.frequency.setValueAtTime(i ? 520 : 780, t + d); osc.frequency.exponentialRampToValueAtTime(i ? 330 : 520, t + d + 0.08);
+            gain.gain.setValueAtTime(0.1, t + d); gain.gain.exponentialRampToValueAtTime(0.01, t + d + 0.08);
+            osc.connect(gain); gain.connect(actx.destination); osc.start(t + d); osc.stop(t + d + 0.08); });
     },
     tractor: () => {
         if(!actx) return; let osc = actx.createOscillator(), gain = actx.createGain(); osc.type = 'sine';
@@ -538,6 +551,12 @@ function drawShipHUD(time) {
         if (STATE.newKeys && STATE.newKeys[char] > performance.now() && !guide.has(char)) {   // just unlocked: pulse green
             ctx.save(); if (k.rot) { ctx.translate(k.x, k.y); ctx.rotate(k.rot * Math.PI / 180); ctx.translate(-k.x, -k.y); } ctx.strokeStyle = '#00ff66'; ctx.shadowColor = '#00ff66'; ctx.shadowBlur = 16 * STATE.sf; ctx.lineWidth = 2.5 * STATE.sf; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time / 200);
             ctx.beginPath(); ctx.roundRect(k.x - k.w/2 + 1, k.y - k.h/2 + 1, k.w - 2, k.h - 2, 6 * STATE.sf); ctx.stroke(); ctx.restore();
+        }
+        if (isBeingTargeted) {   // diving letter: a pink ring that blinks, wider for the first moments so the start of a dive is easy to see from the keyboard
+            const fresh = STATE.diveFlash && STATE.diveFlash[char] > performance.now(), beat = Access.reduceMotion ? 1 : (0.55 + 0.45 * Math.sin(time / 90));
+            ctx.save(); if (k.rot) { ctx.translate(k.x, k.y); ctx.rotate(k.rot * Math.PI / 180); ctx.translate(-k.x, -k.y); }
+            ctx.strokeStyle = '#ff7a00'; ctx.shadowColor = '#ff7a00'; ctx.shadowBlur = (fresh ? 34 : 20) * STATE.sf * beat; ctx.lineWidth = (fresh ? 5 : 3) * STATE.sf; ctx.globalAlpha = Access.reduceMotion ? 1 : (0.5 + 0.5 * beat);
+            ctx.beginPath(); ctx.roundRect(k.x - k.w/2 - 2 * STATE.sf, k.y - k.h/2 - 2 * STATE.sf, k.w + 4 * STATE.sf, k.h + 4 * STATE.sf, 8 * STATE.sf); ctx.stroke(); ctx.restore();
         }
         if (locked) ctx.restore();
     }

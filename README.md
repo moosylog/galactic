@@ -109,7 +109,7 @@ The panel at the bottom mirrors the layout you chose. Letters dive toward their 
 - **Blue keys** are left hand, **pink keys** are right hand. Hands come from the layout itself, not from screen position.
 - **A white glow marks the next key to press.** Before you start a word it marks the first letter of every word. While typing, it marks that word's next letter. During a boss, it marks the boss's next letter. This teaches finger positions, especially on a custom layout.
 - **A yellow dot marks your focus keys**: the keys behind your weakest bigrams right now. It shows what the game is currently training.
-- **A stronger pink flash** means a diving letter is heading for that key.
+- **A blinking orange ring marks a diving word.** When a word breaks away and dives at you, its letters' keys on the keyboard blink orange (a wider flash for the first moment) and a short falling two-tone alarm plays. So you can follow the game by looking at the keyboard only. With *Reduced motion* on, the ring stays steady instead of blinking.
 - **Stolen keys stay visible, gray and locked.** When a boss captures keys after a mistake they fly off to the boss, but the keyboard keeps a ghost of each one (dashed outline, small padlock, dimmed letter). You still need to see them: they're exactly the keys to practise. During the rescue the outline pulses amber and the white *next key* glow still works on them. Win them back and they return glowing yellow (dual fire).
 - **A small legend** above the danger line explains the glow and the dot.
 
